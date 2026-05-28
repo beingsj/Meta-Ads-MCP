@@ -1,147 +1,225 @@
-# Meta Ads MCP Server
+<div align="center">
 
-A production-ready MCP (Model Context Protocol) server that connects **ChatGPT**, **Claude**, and other AI assistants directly to your **Meta Ads Manager**.
+# 🚀 Meta Ads MCP Server
 
-Read campaigns, check performance, pause ads, update budgets, create campaigns — all from a chat interface.
+### Connect your AI assistant directly to Meta Ads Manager
 
-**Live demo:** `https://meta-mcp-rho.vercel.app/mcp`
+Control campaigns, analyze performance, and manage budgets — all from a chat interface.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-MCP)
+&nbsp;
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+&nbsp;
+[![Node.js](https://img.shields.io/badge/Node.js-20+-green?logo=node.js)](https://nodejs.org)
+&nbsp;
+[![MCP](https://img.shields.io/badge/Protocol-MCP-blue)](https://modelcontextprotocol.io)
+
+**Works with ChatGPT · Claude · Any MCP-compatible AI**
 
 ---
 
-## What you can do
+</div>
 
-### Read
+## ✨ What You Can Do
+
+Ask your AI assistant things like:
+
+> *"Pause all campaigns under ₹50 CPM"*
+> *"Show me ad performance for the last 7 days"*
+> *"Create a new awareness campaign with ₹500/day budget"*
+> *"Which ad account had the highest ROAS this month?"*
+
+---
+
+## 🛠️ Available Tools (15 total)
+
+<details open>
+<summary><b>📊 Read & Analytics</b></summary>
+
 | Tool | Description |
-|---|---|
+|------|-------------|
 | `get_ad_accounts` | List all your Meta ad accounts |
-| `get_campaigns` | List campaigns for an ad account |
+| `get_campaigns` | List campaigns with status, budget, objective |
 | `get_adsets` | List ad sets for an account or campaign |
-| `get_ads` | List ads for an account, campaign, or ad set |
-| `get_insights` | Get performance data (spend, clicks, CTR, ROAS, etc.) |
+| `get_ads` | List ads with creative details |
+| `get_insights` | Performance data — spend, clicks, CTR, CPM, ROAS |
 
-### Campaigns
+</details>
+
+<details open>
+<summary><b>📣 Campaign Management</b></summary>
+
 | Tool | Description |
-|---|---|
-| `create_campaign` | Create a new campaign |
+|------|-------------|
+| `create_campaign` | Create a new campaign (defaults to PAUSED) |
 | `update_campaign_status` | Pause or activate a campaign |
 | `update_campaign_budget` | Change daily or lifetime budget |
-| `delete_campaign` | Delete a campaign permanently |
+| `delete_campaign` | Permanently delete a campaign |
 
-### Ad Sets
+</details>
+
+<details open>
+<summary><b>🎯 Ad Set Management</b></summary>
+
 | Tool | Description |
-|---|---|
-| `create_adset` | Create a new ad set with geo + age targeting |
+|------|-------------|
+| `create_adset` | Create ad set with geo + age targeting |
 | `update_adset_status` | Pause or activate an ad set |
-| `update_adset_budget` | Change ad set budget |
-| `update_adset_schedule` | Update start/end dates |
+| `update_adset_budget` | Update ad set budget |
+| `update_adset_schedule` | Change start/end dates |
 
-### Ads
+</details>
+
+<details open>
+<summary><b>🖼️ Ad Management</b></summary>
+
 | Tool | Description |
-|---|---|
+|------|-------------|
 | `update_ad_status` | Pause or activate a specific ad |
-| `duplicate_ad` | Copy an ad to the same or different campaign |
+| `duplicate_ad` | Copy an ad to any campaign or ad set |
+
+</details>
 
 ---
 
-## Deploy to Vercel (5 minutes)
+## ⚡ Quick Deploy (5 minutes)
 
-### Step 1 — Fork or clone this repo
+### 1️⃣ &nbsp; Get Your Meta Access Token
+
+1. Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps → Create App**
+2. Choose **Other → Business** → name your app → **Create App**
+3. Open [Graph API Explorer](https://developers.facebook.com/tools/explorer)
+4. Select your app → **Generate Access Token**
+5. Add these permissions:
+
+   | Permission | Purpose |
+   |---|---|
+   | `ads_read` | Read campaigns, ad sets, ads, insights |
+   | `ads_management` | Create, update, pause, delete |
+   | `business_management` | Access business ad accounts |
+
+6. Click **Generate Token** → copy it
+
+> 💡 **For a non-expiring token:** Go to [business.facebook.com](https://business.facebook.com) → Settings → System Users → Generate Token
+
+---
+
+### 2️⃣ &nbsp; Deploy to Vercel
+
+**Option A — One click:**
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-MCP)
+
+**Option B — CLI:**
 
 ```bash
 git clone https://github.com/beingsj/Meta-MCP.git
 cd Meta-MCP
 npm install
-```
-
-### Step 2 — Get your Meta Access Token
-
-1. Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps → Create App**
-2. Choose **Other** → **Business** → fill in name → **Create App**
-3. Go to [developers.facebook.com/tools/explorer](https://developers.facebook.com/tools/explorer)
-4. Select your app → click **Generate Access Token**
-5. Add these permissions:
-   - `ads_read`
-   - `ads_management`
-   - `business_management`
-6. Click **Generate Token** and copy it
-
-> For a non-expiring token: go to [business.facebook.com](https://business.facebook.com) → **Settings → System Users → Generate Token**
-
-### Step 3 — Deploy to Vercel
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-MCP)
-
-Or via CLI:
-
-```bash
 npm i -g vercel
 vercel
 ```
 
-### Step 4 — Set environment variables in Vercel
+---
 
-Go to your Vercel project → **Settings → Environment Variables** and add:
+### 3️⃣ &nbsp; Add Environment Variables
 
-| Key | Value |
+In your Vercel project → **Settings → Environment Variables:**
+
+| Variable | Value |
 |---|---|
 | `META_ACCESS_TOKEN` | Your Meta access token |
 | `META_API_VERSION` | `v24.0` |
 
-Then go to **Deployments → Redeploy**.
+Then → **Deployments → Redeploy**
 
-### Step 5 — Verify it's working
+---
+
+### 4️⃣ &nbsp; Verify It's Live
 
 ```bash
 curl https://your-project.vercel.app/health
-# {"ok":true,"name":"meta-ads-mcp-server","version":"2.0.0"}
+```
+
+Expected response:
+```json
+{ "ok": true, "name": "meta-ads-mcp-server", "version": "2.0.0" }
 ```
 
 ---
 
-## Connect to ChatGPT
+## 🤖 Connect to Your AI
+
+### ChatGPT
 
 1. Go to [chatgpt.com](https://chatgpt.com) → **Settings → Connectors**
 2. Click **Add connector**
-3. Fill in:
-   - **Name:** `Meta Ads MCP`
-   - **URL:** `https://your-project.vercel.app/mcp`
-   - **Authentication:** None
-4. Click **Save**
-5. In a new chat, click the **+** icon → enable **Meta Ads MCP**
+3. Enter:
+   ```
+   Name: Meta Ads MCP
+   URL:  https://your-project.vercel.app/mcp
+   Auth: None
+   ```
+4. Open a new chat → click **+** → enable **Meta Ads MCP**
 
-**Example prompts:**
-```
-List all my Meta ad accounts
-Show campaign performance for the last 30 days for account 123456789
-Pause campaign 987654321
-Update the daily budget of campaign 123 to ₹500
-Create a new awareness campaign called "Summer Sale" with a ₹200/day budget
-```
-
-## Connect to Claude
+### Claude (claude.ai)
 
 1. Go to [claude.ai](https://claude.ai) → **Settings → Integrations**
 2. Click **Add Integration**
-3. Enter URL: `https://your-project.vercel.app/mcp`
-4. All 15 tools will be available immediately
+3. Paste your URL: `https://your-project.vercel.app/mcp`
+4. All 15 tools activate instantly
 
 ---
 
-## Run locally
+## 💬 Example Prompts
+
+```
+List all my Meta ad accounts
+```
+```
+Show performance for the last 30 days across all campaigns in account 123456789
+```
+```
+Pause campaign 987654321
+```
+```
+Set the daily budget of ad set 456789 to ₹1000
+```
+```
+Create an awareness campaign called "Diwali Sale" with ₹500/day in account 123456
+```
+```
+Duplicate ad 789123 into campaign 456789
+```
+
+---
+
+## 🖥️ Run Locally
 
 ```bash
+git clone https://github.com/beingsj/Meta-MCP.git
+cd Meta-MCP
+npm install
 cp .env.example .env
-# Edit .env and add your META_ACCESS_TOKEN
+```
+
+Edit `.env`:
+```env
+META_ACCESS_TOKEN=your_token_here
+META_API_VERSION=v24.0
+```
+
+Start the server:
+```bash
 npm run dev
 ```
 
-Test locally:
-
+Test it:
 ```bash
 # Health check
 curl http://localhost:3000/health
 
-# List tools
+# List all available tools
 curl -X POST http://localhost:3000/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
@@ -150,35 +228,63 @@ curl -X POST http://localhost:3000/mcp \
 
 ---
 
-## Environment variables
+## 🗂️ Project Structure
+
+```
+Meta-MCP/
+├── src/
+│   └── server.js        # MCP server — all tools defined here
+├── .env.example         # Environment variable template
+├── vercel.json          # Vercel deployment config
+├── package.json
+└── README.md
+```
+
+---
+
+## ⚙️ Environment Variables
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `META_ACCESS_TOKEN` | Yes | — | Your Meta Graph API access token |
+| `META_ACCESS_TOKEN` | ✅ Yes | — | Meta Graph API access token |
 | `META_API_VERSION` | No | `v24.0` | Meta API version |
-| `PORT` | No | `3000` | Local server port |
+| `PORT` | No | `3000` | Port for local development |
 
 ---
 
-## Tech stack
+## 🔒 Security
 
-- [Node.js](https://nodejs.org) 20+
-- [Express](https://expressjs.com)
-- [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) (`@modelcontextprotocol/sdk`)
-- [Zod](https://zod.dev) for schema validation
-- [Vercel](https://vercel.com) for hosting
-
----
-
-## Security notes
-
-- Your `META_ACCESS_TOKEN` is stored as a Vercel environment variable — never in code or `.env.example`
-- Write tools (`create`, `update`, `delete`) require `ads_management` permission on your token
-- All tools default new campaigns/ad sets to `PAUSED` status to prevent accidental spend
-- Budgets are in cents — `1000` = ₹10.00 or $10.00
+- ✅ Token stored as Vercel environment variable — never in code
+- ✅ New campaigns and ad sets default to **PAUSED** — no accidental spend
+- ✅ Budgets use integer cents — `50000` = ₹500.00 or $500.00
+- ✅ No credentials ever returned in API responses
+- ✅ CORS enabled for AI client compatibility
 
 ---
 
-## License
+## 🧰 Tech Stack
 
-MIT
+| Layer | Technology |
+|---|---|
+| Runtime | Node.js 20+ |
+| Server | Express.js |
+| Protocol | MCP (`@modelcontextprotocol/sdk`) |
+| Validation | Zod |
+| Hosting | Vercel (serverless) |
+| API | Meta Graph API v24.0 |
+
+---
+
+## 📄 License
+
+MIT — free to use, fork, and deploy.
+
+---
+
+<div align="center">
+
+Built for marketers who want to manage Meta Ads with AI.
+
+⭐ Star this repo if it helped you!
+
+</div>
