@@ -6,7 +6,7 @@
 
 Control campaigns, analyze performance, and manage budgets — all from a chat interface.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-MCP)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-Ads-MCP)
 &nbsp;
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 &nbsp;
@@ -108,12 +108,12 @@ Ask your AI assistant things like:
 
 **Option A — One click:**
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-MCP)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-Ads-MCP)
 
 **Option B — CLI:**
 
 ```bash
-git clone https://github.com/beingsj/Meta-MCP.git
+git clone https://github.com/beingsj/Meta-Ads-MCP.git
 cd Meta-MCP
 npm install
 npm i -g vercel
@@ -197,7 +197,7 @@ Duplicate ad 789123 into campaign 456789
 ## 🖥️ Run Locally
 
 ```bash
-git clone https://github.com/beingsj/Meta-MCP.git
+git clone https://github.com/beingsj/Meta-Ads-MCP.git
 cd Meta-MCP
 npm install
 cp .env.example .env
