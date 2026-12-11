@@ -1,6 +1,6 @@
 {
   "name": "meta-ads-mcp-server",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "MCP server for the Meta (Facebook/Instagram) Marketing API",
   "type": "module",
   "private": true,
@@ -9,7 +9,8 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "node --test --test-timeout=20000 \"test/*.test.js\"",
-    "check": "node --check src/server.js && npm test"
+    "check": "node --check src/server.js && npm test",
+    "verify:live": "node scripts/verify-live.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.29.0",

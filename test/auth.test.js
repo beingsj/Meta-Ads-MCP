@@ -15,15 +15,23 @@ test('refuses to serve when no API keys are configured', async () => {
   } finally { await s.close(); }
 });
 
-test('rejects missing and wrong keys, accepts header and path keys', async () => {
+test('rejects missing and wrong keys, accepts a Bearer key', async () => {
   const s = await startServer({ MCP_API_KEYS: 'secret-key' });
   try {
     assert.equal((await rpc(s.base, '/mcp')).status, 401);
     assert.equal((await rpc(s.base, '/mcp', { authorization: 'Bearer nope' })).status, 401);
-    assert.equal((await rpc(s.base, '/mcp/nope')).status, 401);
     assert.equal((await rpc(s.base, '/mcp', { authorization: 'Bearer secret-key' })).status, 200);
-    assert.equal((await rpc(s.base, '/mcp/secret-key')).status, 200);
   } finally { await s.close(); }
+});
+
+test('keys in the URL are refused unless ALLOW_KEY_IN_URL=true', async () => {
+  const off = await startServer({ MCP_API_KEYS: 'secret-key' });
+  const on = await startServer({ MCP_API_KEYS: 'secret-key', ALLOW_KEY_IN_URL: 'true' });
+  try {
+    assert.equal((await rpc(off.base, '/mcp/secret-key')).status, 404);
+    assert.equal((await rpc(on.base, '/mcp/secret-key')).status, 200);
+    assert.equal((await rpc(on.base, '/mcp/wrong')).status, 401);
+  } finally { await off.close(); await on.close(); }
 });
 
 test('ALLOW_NO_AUTH opens the endpoint only when no keys exist', async () => {

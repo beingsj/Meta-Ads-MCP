@@ -62,8 +62,8 @@ Every list tool returns `{ data, next_cursor }`. Pass `next_cursor` back as `aft
 | `delete_campaign` | Archive (default) or delete. Requires `confirm: true` |
 | `create_adset` | Budget optional for CBO; bid strategy + bid cap/cost cap/min ROAS; pixel + conversion event; countries/regions/cities; age, gender, interests, custom audiences, exclusions, placements, Advantage+ audience; raw targeting override |
 | `update_adset_status` / `update_adset_budget` / `update_adset_schedule` | Pause/activate, budget or bid, dates |
-| `upload_ad_image` | From a public https URL or base64 → `image_hash` |
-| `upload_ad_video` | From a public https URL → `video_id` |
+| `upload_ad_image` | From a public https link (Google Drive and Dropbox share links work, up to 30 MB) or small base64 → `image_hash` |
+| `upload_ad_video` | From a public https link (Drive/Dropbox work); Meta downloads it, so no size limit here → `video_id` |
 | `create_ad_creative` | Single image or video creative with headline, text, description and CTA |
 | `create_ad` | Ad from an ad set + creative, PAUSED by default |
 | `update_ad_status` / `duplicate_ad` | Pause/activate, copy an ad into an ad set |
@@ -72,6 +72,10 @@ Every write tool accepts `dry_run: true`, which validates the input and returns 
 without changing anything. Set `DRY_RUN=true` to force this for the whole server.
 
 **Budgets and bids are in the currency's minor unit:** `50000` = ₹500.00 or $500.00.
+
+**Large images:** a hosting platform's request limit (about 4.5 MB on Vercel) applies to anything the AI sends *in*
+the request, so `image_base64` is capped at 3 MB there. `image_url` has no such limit: the server downloads the file
+itself (up to 30 MB). Share the file from Google Drive ("Anyone with the link") or Dropbox and give the AI the link.
 
 ---
 
@@ -114,26 +118,44 @@ npm install
 npx vercel
 ```
 
-Then in **Vercel → Settings → Environment Variables** set at least `META_ACCESS_TOKEN`, `MCP_API_KEYS` and
-`META_APP_SECRET`, and `ENABLE_WRITES=true` only if you want write tools. Redeploy after changing variables.
+Then in **Vercel → Settings → Environment Variables** set at least `META_ACCESS_TOKEN`, `MCP_API_KEYS`,
+`META_APP_SECRET` and `OAUTH_SIGNING_SECRET` (another `openssl rand -hex 32`), and `ENABLE_WRITES=true` only if you
+want write tools. On a custom domain also set `PUBLIC_URL=https://your.domain`. Redeploy after changing variables.
 
 ### 4. Check it
 
 ```bash
 curl https://your-project.vercel.app/health
-# {"ok":true,"name":"meta-ads-mcp-server","version":"3.0.0","writes_enabled":false,"dry_run":false}
+# {"ok":true,"name":"meta-ads-mcp-server","version":"3.1.0","writes_enabled":false,"dry_run":false,"oauth":true}
 ```
+
+`"oauth": false` means the server doesn't know its public URL: set `PUBLIC_URL`.
+
+### 5. Check the write tools against your account (recommended)
+
+Meta changes required fields between API versions. Before trusting the write tools, run the live check once on a
+test or low-stakes ad account. It goes through the same tools the AI uses, creates everything **PAUSED** (no spend),
+prints what Meta accepted or rejected, then deletes the test campaigns:
+
+```bash
+META_ACCESS_TOKEN=... TEST_AD_ACCOUNT_ID=act_123 TEST_PAGE_ID=456 npm run verify:live
+```
+
+It checks reads and insights; `get_pages` permissions; a campaign without a campaign budget (with
+`is_adset_budget_sharing_enabled`); ad sets with Advantage+ audience off, on, and with the flag omitted; a CBO campaign
+with a budget-less ad set; image upload; creative; ad; and duplicate. A `FAIL` line shows Meta's own error message,
+so you know exactly which field to change.
 
 ---
 
 ## 🤖 Connect your AI
 
-The server accepts the key two ways:
+Everyone uses the same URL: `https://your-project.vercel.app/mcp`. There is no secret in it.
 
-| Method | URL | Use when |
-|---|---|---|
-| Header | `https://your-project.vercel.app/mcp` + `Authorization: Bearer <key>` | Your client lets you set headers (Claude Code, Claude Desktop config, Cursor, custom agents). Preferred. |
-| Path | `https://your-project.vercel.app/mcp/<key>` | Your client only takes a URL (claude.ai and ChatGPT connector screens). The URL itself is the secret: don't paste it in shared docs or screenshots. |
+| Client | How it signs in |
+|---|---|
+| claude.ai, ChatGPT, other connector screens | **OAuth.** Add the URL as a custom connector. A sign-in page from your server opens; paste one of your `MCP_API_KEYS` once and click **Allow**. The app then gets its own tokens (1-hour access, 30-day refresh). |
+| Claude Code, Claude Desktop config, Cursor, scripts | **Header** `Authorization: Bearer <key>` |
 
 **Claude Code**
 
@@ -141,7 +163,18 @@ The server accepts the key two ways:
 claude mcp add --transport http meta-ads https://your-project.vercel.app/mcp --header "Authorization: Bearer YOUR_KEY"
 ```
 
-**claude.ai / ChatGPT:** add a custom connector with URL `https://your-project.vercel.app/mcp/YOUR_KEY` and no OAuth.
+**claude.ai:** Settings → Connectors → Add custom connector → URL `https://your-project.vercel.app/mcp` → Connect →
+paste your key on the sign-in page → Allow. Leave the OAuth client ID/secret fields empty; the server registers the
+client automatically.
+
+**ChatGPT:** Settings → Connectors (developer mode) → Create → same URL, authentication **OAuth** → paste your key on
+the sign-in page.
+
+**Revoking access:** remove the key from `MCP_API_KEYS` and redeploy. Every app approved with that key is signed out on
+its next request. Changing `OAUTH_SIGNING_SECRET` signs out every OAuth app at once.
+
+> Upgrading from 3.0? `/mcp/<key>` URLs now return 404. Switch the connector to `/mcp` + OAuth, or set
+> `ALLOW_KEY_IN_URL=true` temporarily.
 
 ### Restricting accounts per key (agencies)
 
@@ -170,7 +203,11 @@ For a read-only intern, run a second deployment with `ENABLE_WRITES=false`.
 | `CORS_ORIGINS` | | none | Browser origins allowed to call `/mcp` |
 | `META_TIMEOUT_MS` | | `30000` | Per-request timeout |
 | `META_MAX_RETRIES` | | `3` | Retries on rate limits / transient errors |
-| `MAX_IMAGE_BYTES` | | `8388608` | Max image upload size. Vercel caps request bodies at ~4.5 MB, so prefer `image_url` there |
+| `PUBLIC_URL` | On custom domains | auto on Vercel | Public base URL; turns on OAuth |
+| `OAUTH_SIGNING_SECRET` | Recommended | derived from keys | Signs OAuth tokens |
+| `ALLOW_KEY_IN_URL` | | `false` | Legacy `/mcp/<key>` URLs |
+| `MAX_IMAGE_BYTES` | | 8 MB (3 MB on Vercel) | Max `image_base64` upload |
+| `MAX_DOWNLOAD_BYTES` | | 30 MB | Max image downloaded from `image_url` |
 | `ALLOW_NO_AUTH` | | `false` | Local development only: serve `/mcp` without a key |
 | `PORT` | | `3000` | Local port |
 
@@ -179,6 +216,8 @@ For a read-only intern, run a second deployment with `ENABLE_WRITES=false`.
 ## 🔒 How it protects you
 
 - **No key, no access.** `/mcp` returns 503 until `MCP_API_KEYS` is set and 401 for a wrong key (constant-time comparison).
+- **No secrets in URLs.** Connector apps use OAuth 2.1 with PKCE; the sign-in page can't be framed, and tokens are tied to
+  the key that approved them, so removing a key revokes them.
 - **Read-only by default.** Write tools are not even listed unless `ENABLE_WRITES=true`.
 - **Safe defaults.** New campaigns, ad sets, ads and copies start PAUSED. `delete_campaign` archives unless told to delete, and needs `confirm: true`.
 - **Preview first.** `dry_run` on any write.
@@ -190,7 +229,7 @@ For a read-only intern, run a second deployment with `ENABLE_WRITES=false`.
 - **Retries** only where safe: reads on transient errors, writes only on Meta throttling errors (where nothing was applied).
 - **Errors are real errors** (`isError: true`) with Meta's code, subcode, user message and `fbtrace_id`, so the AI can't mistake a failed change for success.
 
-What this server can't protect against: a leaked key or `/mcp/<key>` URL, or a token with access to more accounts than
+What this server can't protect against: a leaked key, or a token with access to more accounts than
 needed. Rotate the key (change `MCP_API_KEYS`, redeploy) and the Meta token if either may have leaked.
 
 ---
@@ -227,7 +266,9 @@ npm test
 src/
 ├── server.js        # entry point (local + Vercel)
 ├── app.js           # Express app, /health and /mcp routes
-├── auth.js          # API key check
+├── auth.js          # API key / OAuth token check on /mcp
+├── oauth.js         # stateless OAuth 2.1 server (sign-in page, tokens)
+├── download.js      # safe image download (redirects, size cap, Drive/Dropbox links)
 ├── config.js        # environment variables
 ├── meta-client.js   # Graph API client: auth header, appsecret_proof, timeouts, retries
 ├── mcp.js           # builds the MCP server per request
@@ -235,6 +276,8 @@ src/
     ├── common.js    # schemas, results, allowlist guard, dry-run wrapper
     ├── read.js      # read tools
     └── write.js     # write tools
+scripts/
+└── verify-live.js   # live check of the write tools on a real ad account
 test/                # node:test suites
 ```
 

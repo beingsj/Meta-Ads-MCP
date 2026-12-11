@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 // Reads all runtime configuration from environment variables in one place.
 
 function bool(value, fallback = false) {
@@ -42,10 +44,39 @@ export function parseApiKeys(value, globalAllowlist) {
     .filter((k) => k.key.length > 0);
 }
 
+function resolvePublicUrl(env) {
+  const raw = env.PUBLIC_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return '';
+  }
+}
+
+function resolveSigningSecret(env, apiKeys) {
+  if (env.OAUTH_SIGNING_SECRET) return env.OAUTH_SIGNING_SECRET;
+  if (!apiKeys.length) return '';
+  // Fallback: derived from the API keys, so it is identical on every serverless instance.
+  // Changing MCP_API_KEYS then logs every OAuth client out, which is acceptable.
+  return createHash('sha256').update(`oauth-signing:${apiKeys.map((k) => k.key).sort().join('\n')}`).digest('hex');
+}
+
 export function loadConfig(env = process.env) {
   const allowedAccounts = parseAccountList(env.ALLOWED_AD_ACCOUNT_IDS);
   const apiKeys = parseApiKeys(env.MCP_API_KEYS || env.MCP_API_KEY, allowedAccounts);
+  const onVercel = env.VERCEL === '1';
+  const publicUrl = resolvePublicUrl(env);
+  const oauthSigningSecret = resolveSigningSecret(env, apiKeys);
   return {
+    publicUrl,
+    oauthSigningSecret,
+    oauthEnabled: Boolean(publicUrl && oauthSigningSecret) && !bool(env.DISABLE_OAUTH, false),
+    oauthSigningSecretIsDerived: !env.OAUTH_SIGNING_SECRET,
+    // Legacy /mcp/<key> URLs put the secret in the URL. Off unless explicitly enabled.
+    allowKeyInUrl: bool(env.ALLOW_KEY_IN_URL, false),
+    onVercel,
     port: int(env.PORT, 3000),
     metaAccessToken: env.META_ACCESS_TOKEN || '',
     metaAppSecret: env.META_APP_SECRET || '',
@@ -59,6 +90,8 @@ export function loadConfig(env = process.env) {
     corsOrigins: (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     requestTimeoutMs: int(env.META_TIMEOUT_MS, 30000),
     maxRetries: int(env.META_MAX_RETRIES, 3),
-    maxImageBytes: int(env.MAX_IMAGE_BYTES, 8 * 1024 * 1024)
+    // Vercel rejects request bodies above ~4.5 MB; base64 adds 33%, so ~3 MB of image fits.
+    maxImageBytes: int(env.MAX_IMAGE_BYTES, onVercel ? 3 * 1024 * 1024 : 8 * 1024 * 1024),
+    maxDownloadBytes: int(env.MAX_DOWNLOAD_BYTES, 30 * 1024 * 1024)
   };
 }

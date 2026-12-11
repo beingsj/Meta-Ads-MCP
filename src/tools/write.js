@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { isIP } from 'node:net';
-import { lookup } from 'node:dns/promises';
+import { assertPublicHttpsUrl, downloadPublicImage, normalizeShareUrl, sniffImageType, DownloadError } from '../download.js';
 import { accountId, objectId, minorUnits, statusEnum, writeTool, UserError } from './common.js';
 
 const OBJECTIVES = ['OUTCOME_AWARENESS', 'OUTCOME_TRAFFIC', 'OUTCOME_ENGAGEMENT', 'OUTCOME_LEADS', 'OUTCOME_APP_PROMOTION', 'OUTCOME_SALES'];
@@ -34,29 +33,6 @@ function budgetParams({ daily_budget, lifetime_budget }, { required }) {
   if (daily_budget) p.daily_budget = daily_budget;
   if (lifetime_budget) p.lifetime_budget = lifetime_budget;
   return p;
-}
-
-// Blocks fetching from localhost / private networks when the server downloads an image URL.
-function isPrivateAddress(ip) {
-  if (ip.includes(':')) {
-    const l = ip.toLowerCase();
-    if (l.startsWith('::ffff:')) return isPrivateAddress(l.slice(7));
-    return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80');
-  }
-  const [a, b] = ip.split('.').map(Number);
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-}
-
-export async function assertPublicHttpsUrl(raw) {
-  let url;
-  try { url = new URL(raw); } catch { throw new UserError('image_url is not a valid URL.'); }
-  if (url.protocol !== 'https:') throw new UserError('image_url must use https.');
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
-  if (!addresses.length) throw new UserError(`Could not resolve ${host}.`);
-  if (addresses.some(isPrivateAddress)) throw new UserError('image_url points to a private or local address.');
-  return url;
 }
 
 export function registerWriteTools(server, ctx) {
@@ -209,7 +185,7 @@ export function registerWriteTools(server, ctx) {
       advantage_audience: z.boolean().default(false)
         .describe('Let Meta expand beyond your targeting (Advantage+ audience). Meta may require age_max=65 when on.'),
       targeting_override: z.record(z.string(), z.any()).optional()
-        .describe('Advanced: raw targeting keys merged over the generated spec.'),
+        .describe('Advanced: raw targeting keys merged over the generated spec. A null value removes that key.'),
       status: statusEnum.default('PAUSED'),
       start_time: isoTime.optional(),
       end_time: isoTime.optional()
@@ -251,7 +227,9 @@ export function registerWriteTools(server, ctx) {
     if (a.custom_audience_ids?.length) targeting.custom_audiences = a.custom_audience_ids.map((id) => ({ id }));
     if (a.excluded_custom_audience_ids?.length) targeting.excluded_custom_audiences = a.excluded_custom_audience_ids.map((id) => ({ id }));
     if (a.publisher_platforms?.length) targeting.publisher_platforms = a.publisher_platforms;
-    Object.assign(targeting, a.targeting_override || {});
+    for (const [k, v] of Object.entries(a.targeting_override || {})) {
+      if (v === null) delete targeting[k]; else targeting[k] = v;
+    }
 
     const promoted = {};
     if (a.pixel_id) promoted.pixel_id = a.pixel_id;
@@ -282,42 +260,55 @@ export function registerWriteTools(server, ctx) {
 
   writeTool(server, ctx, 'upload_ad_image', {
     description: 'Upload an image to the ad account image library. Returns image_hash for create_ad_creative. ' +
-      'Give a public https image_url or base64 image_base64.',
+      'Prefer image_url: any public https link, including Google Drive ("Anyone with the link") and Dropbox share links; ' +
+      'the server downloads it, so size is not limited by the request. image_base64 only suits small images ' +
+      `(max ${Math.round(ctx.maxImageBytes / 104857.6) / 10} MB).`,
     inputSchema: {
       ad_account_id: accountId,
       image_url: z.string().optional(),
-      image_base64: z.string().optional(),
+      image_base64: z.string().optional().describe('Base64 or data: URL. Small images only.'),
       name: z.string().max(200).optional()
     }
   }, async ({ ad_account_id, image_url, image_base64, name }, w) => {
     const acc = await guard.account(ad_account_id);
     if (!!image_url === !!image_base64) throw new UserError('Provide exactly one of image_url or image_base64.');
 
-    let bytes = image_base64?.replace(/^data:[^;]+;base64,/, '');
-    if (image_url) {
-      const url = await assertPublicHttpsUrl(image_url);
-      if (w.dryRun) {
-        bytes = '<downloaded at run time>';
+    let bytes;
+    let source;
+    try {
+      if (image_url) {
+        if (w.dryRun) {
+          const url = await assertPublicHttpsUrl(normalizeShareUrl(image_url));
+          bytes = '<downloaded at run time>';
+          source = url.href;
+        } else {
+          const img = await downloadPublicImage(image_url, { maxBytes: ctx.maxDownloadBytes });
+          bytes = img.buffer.toString('base64');
+          source = img.finalUrl;
+        }
       } else {
-        const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
-        if (!res.ok) throw new UserError(`Downloading image failed: HTTP ${res.status}`);
-        const type = res.headers.get('content-type') || '';
-        if (!type.startsWith('image/')) throw new UserError(`URL did not return an image (content-type: ${type || 'unknown'}).`);
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length > ctx.maxImageBytes) throw new UserError(`Image is larger than ${ctx.maxImageBytes} bytes.`);
-        bytes = buf.toString('base64');
+        const b64 = image_base64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+        const buf = Buffer.from(b64, 'base64');
+        if (buf.length > ctx.maxImageBytes) {
+          throw new UserError(`Image is ${buf.length} bytes; base64 uploads are limited to ${ctx.maxImageBytes}. Use image_url instead.`);
+        }
+        if (!sniffImageType(buf)) throw new UserError('image_base64 is not a JPEG, PNG, GIF, WebP, BMP or TIFF image.');
+        bytes = b64;
+        source = 'base64';
       }
-    } else if (Buffer.byteLength(bytes, 'base64') > ctx.maxImageBytes) {
-      throw new UserError(`Image is larger than ${ctx.maxImageBytes} bytes.`);
+    } catch (e) {
+      if (e instanceof DownloadError) throw new UserError(e.message);
+      throw e;
     }
 
     const result = await w.post(`/${acc}/adimages`, { bytes, name });
     const first = result?.images ? Object.values(result.images)[0] : null;
-    return { image_hash: first?.hash ?? null, url: first?.url ?? null, result: w.dryRun ? result : undefined };
+    return { image_hash: first?.hash ?? null, url: first?.url ?? null, source, result: w.dryRun ? result : undefined };
   });
 
   writeTool(server, ctx, 'upload_ad_video', {
-    description: 'Upload a video to the ad account from a public URL. Returns video_id for create_ad_creative. ' +
+    description: 'Upload a video to the ad account from a public https URL (Google Drive and Dropbox share links work). ' +
+      'Meta downloads it directly, so there is no size limit from this server. Returns video_id for create_ad_creative. ' +
       'Meta processes the video asynchronously; it may take a few minutes before it can be used.',
     inputSchema: {
       ad_account_id: accountId,
@@ -326,7 +317,7 @@ export function registerWriteTools(server, ctx) {
     }
   }, async ({ ad_account_id, file_url, name }, w) => {
     const acc = await guard.account(ad_account_id);
-    const result = await w.post(`/${acc}/advideos`, { file_url, name });
+    const result = await w.post(`/${acc}/advideos`, { file_url: normalizeShareUrl(file_url), name });
     return { video_id: result.id, result };
   });
 
