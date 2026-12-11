@@ -3,7 +3,7 @@ import { createGuard } from './tools/common.js';
 import { registerReadTools } from './tools/read.js';
 import { registerWriteTools } from './tools/write.js';
 
-export const VERSION = '3.0.0';
+export const VERSION = '3.1.0';
 
 export function createMcpServer({ config, meta, allowedAccounts }) {
   const server = new McpServer({ name: 'meta-ads-mcp-server', version: VERSION });
@@ -11,7 +11,8 @@ export function createMcpServer({ config, meta, allowedAccounts }) {
     meta,
     guard: createGuard(meta, allowedAccounts),
     dryRun: config.dryRun,
-    maxImageBytes: config.maxImageBytes
+    maxImageBytes: config.maxImageBytes,
+    maxDownloadBytes: config.maxDownloadBytes
   };
   registerReadTools(server, ctx);
   if (config.enableWrites) registerWriteTools(server, ctx);

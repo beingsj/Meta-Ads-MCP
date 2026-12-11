@@ -13,30 +13,56 @@ export function findApiKey(apiKeys, presented) {
   return match;
 }
 
-export function extractKey(req) {
-  const header = req.get('authorization') || '';
-  const m = header.match(/^Bearer\s+(.+)$/i);
-  if (m) return m[1].trim();
-  // For MCP clients that cannot send headers (e.g. some connector UIs): /mcp/<key>
-  return req.params?.key || null;
+function bearer(req) {
+  const m = (req.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : null;
 }
 
-export function authMiddleware(config) {
-  return (req, res, next) => {
+const rpcError = (res, status, message) =>
+  res.status(status).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message } });
+
+/**
+ * Accepts, in order:
+ *   1. Authorization: Bearer <MCP API key>        (Claude Code, Cursor, scripts)
+ *   2. Authorization: Bearer <OAuth access token> (claude.ai, ChatGPT connectors)
+ *   3. /mcp/<MCP API key>                          (legacy, only with ALLOW_KEY_IN_URL=true)
+ */
+export function authMiddleware(config, oauth) {
+  const challenge = oauth
+    ? `Bearer resource_metadata="${oauth.resourceMetadataUrl}"`
+    : 'Bearer';
+
+  return async (req, res, next) => {
     if (config.apiKeys.length === 0) {
       if (config.allowNoAuth) {
         req.mcpAccess = { allowedAccounts: config.allowedAccounts };
         return next();
       }
-      return res.status(503).json({
-        jsonrpc: '2.0', id: null,
-        error: { code: -32001, message: 'Server has no MCP_API_KEYS configured. Refusing to run unauthenticated.' }
-      });
+      return rpcError(res, 503, 'Server has no MCP_API_KEYS configured. Refusing to run unauthenticated.');
     }
-    const entry = findApiKey(config.apiKeys, extractKey(req));
+
+    if (req.params?.key !== undefined && !config.allowKeyInUrl) {
+      return rpcError(res, 404, 'Keys in the URL are disabled. Connect to /mcp and sign in with OAuth, or send the key as "Authorization: Bearer <key>".');
+    }
+
+    const token = bearer(req) || (config.allowKeyInUrl ? req.params?.key : null);
+
+    if (token && oauth?.isOAuthToken(token)) {
+      try {
+        const info = await oauth.provider.verifyAccessToken(token);
+        req.auth = info;
+        req.mcpAccess = { allowedAccounts: info.extra.allowedAccounts };
+        return next();
+      } catch (e) {
+        res.set('WWW-Authenticate', `${challenge}, error="invalid_token", error_description="${e.message}"`);
+        return rpcError(res, 401, e.message);
+      }
+    }
+
+    const entry = findApiKey(config.apiKeys, token);
     if (!entry) {
-      res.set('WWW-Authenticate', 'Bearer');
-      return res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized' } });
+      res.set('WWW-Authenticate', challenge);
+      return rpcError(res, 401, 'Unauthorized');
     }
     req.mcpAccess = { allowedAccounts: entry.allowedAccounts };
     return next();

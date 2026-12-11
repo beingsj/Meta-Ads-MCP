@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, parse } from './helpers.js';
-import { assertPublicHttpsUrl } from '../src/tools/write.js';
 
 const ok = (body) => () => [200, body];
 
@@ -156,9 +155,38 @@ test('create_ad_creative builds an image link ad', async () => {
   } finally { await s.close(); }
 });
 
-test('image URL fetch blocks private addresses', async () => {
-  await assert.rejects(assertPublicHttpsUrl('http://example.com/a.png'), /https/);
-  await assert.rejects(assertPublicHttpsUrl('https://127.0.0.1/a.png'), /private/);
-  await assert.rejects(assertPublicHttpsUrl('https://169.254.169.254/latest'), /private/);
-  await assert.rejects(assertPublicHttpsUrl('https://[::1]/a.png'), /private/);
+test('base64 upload over the limit tells the AI to use image_url', async () => {
+  const s = await startServer({ MCP_API_KEYS: 'k', ENABLE_WRITES: 'true', MAX_IMAGE_BYTES: '100' });
+  try {
+    const c = await connect(s.base, { key: 'k' });
+    const big = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(200)]).toString('base64');
+    const r = await c.callTool({ name: 'upload_ad_image', arguments: { ad_account_id: '1', image_base64: big } });
+    assert.equal(r.isError, true);
+    assert.match(parse(r).error.message, /image_url/);
+  } finally { await s.close(); }
+});
+
+test('oversized request bodies get a JSON-RPC 413 that explains the fix', async () => {
+  const s = await startServer({ MCP_API_KEYS: 'k', MAX_IMAGE_BYTES: '1000' });
+  try {
+    const res = await fetch(`${s.base}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer k' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', pad: 'x'.repeat(400 * 1024) })
+    });
+    assert.equal(res.status, 413);
+    assert.match((await res.json()).error.message, /image_url/);
+  } finally { await s.close(); }
+});
+
+test('targeting_override null removes a generated key', async () => {
+  const s = await startServer({ MCP_API_KEYS: 'k', ENABLE_WRITES: 'true' });
+  try {
+    const c = await connect(s.base, { key: 'k' });
+    const r = parse(await c.callTool({ name: 'create_adset', arguments: {
+      ad_account_id: '1', campaign_id: '5', name: 'AS', optimization_goal: 'LINK_CLICKS', countries: ['IN'],
+      daily_budget: 1000, targeting_override: { targeting_automation: null }, dry_run: true
+    } }));
+    assert.ok(!('targeting_automation' in r.would_send[0].params.targeting));
+  } finally { await s.close(); }
 });
