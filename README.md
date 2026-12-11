@@ -2,289 +2,244 @@
 
 # 🚀 Meta Ads MCP Server
 
-### Connect your AI assistant directly to Meta Ads Manager
+### Connect your AI assistant to Meta Ads Manager
 
-Control campaigns, analyze performance, and manage budgets — all from a chat interface.
+Analyze performance, manage budgets and build campaigns end to end, from a chat.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-Ads-MCP)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-Ads-MCP&env=META_ACCESS_TOKEN,MCP_API_KEYS&envDescription=Meta%20token%20and%20a%20secret%20key%20that%20protects%20your%20MCP%20endpoint)
+&nbsp;
+[![CI](https://github.com/beingsj/Meta-Ads-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/beingsj/Meta-Ads-MCP/actions/workflows/ci.yml)
 &nbsp;
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 &nbsp;
 [![Node.js](https://img.shields.io/badge/Node.js-20+-green?logo=node.js)](https://nodejs.org)
-&nbsp;
-[![MCP](https://img.shields.io/badge/Protocol-MCP-blue)](https://modelcontextprotocol.io)
 
-**Works with ChatGPT · Claude · Any MCP-compatible AI**
-
----
+**Works with Claude, ChatGPT and any MCP client that supports remote (Streamable HTTP) servers.**
 
 </div>
 
-## ✨ What You Can Do
+---
 
-Ask your AI assistant things like:
+> [!WARNING]
+> This server acts on real ad accounts with real money. It **refuses to run without an API key** (`MCP_API_KEYS`), and
+> **write tools are off** until you set `ENABLE_WRITES=true`. Anyone holding your key or your `/mcp/<key>` URL controls
+> every ad account your Meta token can reach. Treat both like a password.
 
-> *"Pause all campaigns under ₹50 CPM"*
-> *"Show me ad performance for the last 7 days"*
-> *"Create a new awareness campaign with ₹500/day budget"*
-> *"Which ad account had the highest ROAS this month?"*
+## ✨ What you can ask
+
+> *"Show spend, CTR and ROAS by ad for last week, one row per day."*
+> *"Break down campaign 1234's results by age and gender for November."*
+> *"Pause every ad set with CPM above ₹250 in account 5678."*
+> *"Build a paused Sales campaign: ₹1,000/day CBO, purchase-optimised ad set in Jaipur for yoga interests, using this image."*
 
 ---
 
-## 🛠️ Available Tools (15 total)
+## 🛠️ Tools
 
-<details open>
-<summary><b>📊 Read & Analytics</b></summary>
+### 📊 Read (always available)
 
-| Tool | Description |
+| Tool | What it does |
 |------|-------------|
-| `get_ad_accounts` | List all your Meta ad accounts |
-| `get_campaigns` | List campaigns with status, budget, objective |
-| `get_adsets` | List ad sets for an account or campaign |
-| `get_ads` | List ads with creative details |
-| `get_insights` | Performance data — spend, clicks, CTR, CPM, ROAS |
+| `get_ad_accounts` | Ad accounts the token can see (filtered by your key's allowlist) |
+| `get_campaigns` | Campaigns, with optional status filter |
+| `get_adsets` | Ad sets in a campaign or account, including targeting and promoted object |
+| `get_ads` | Ads in an ad set, campaign or account, with creative summary and review issues |
+| `get_insights` | Metrics with `date_preset` **or** custom `time_range`, `time_increment` (daily/weekly/monthly), `breakdowns` (age, gender, placement, device, region…), status filter, custom fields |
+| `get_ad_creatives` | Creatives in an account |
+| `get_pages` | Pages the account can advertise for (needed for creatives) |
+| `get_pixels` | Pixels/datasets (needed for Sales ad sets) |
+| `get_custom_audiences` | Custom and lookalike audiences |
+| `search_targeting` | Look up interest IDs and city/region keys |
 
-</details>
+Every list tool returns `{ data, next_cursor }`. Pass `next_cursor` back as `after` to get the next page.
 
-<details open>
-<summary><b>📣 Campaign Management</b></summary>
+### ✍️ Write (only with `ENABLE_WRITES=true`)
 
-| Tool | Description |
+| Tool | What it does |
 |------|-------------|
-| `create_campaign` | Create a new campaign (defaults to PAUSED) |
-| `update_campaign_status` | Pause or activate a campaign |
-| `update_campaign_budget` | Change daily or lifetime budget |
-| `delete_campaign` | Permanently delete a campaign |
+| `create_campaign` | Campaign with campaign budget (CBO) or ad-set budgets; special ad categories; PAUSED by default |
+| `update_campaign_status` / `update_campaign_budget` | Pause/activate, change CBO budget |
+| `delete_campaign` | Archive (default) or delete. Requires `confirm: true` |
+| `create_adset` | Budget optional for CBO; bid strategy + bid cap/cost cap/min ROAS; pixel + conversion event; countries/regions/cities; age, gender, interests, custom audiences, exclusions, placements, Advantage+ audience; raw targeting override |
+| `update_adset_status` / `update_adset_budget` / `update_adset_schedule` | Pause/activate, budget or bid, dates |
+| `upload_ad_image` | From a public https URL or base64 → `image_hash` |
+| `upload_ad_video` | From a public https URL → `video_id` |
+| `create_ad_creative` | Single image or video creative with headline, text, description and CTA |
+| `create_ad` | Ad from an ad set + creative, PAUSED by default |
+| `update_ad_status` / `duplicate_ad` | Pause/activate, copy an ad into an ad set |
 
-</details>
+Every write tool accepts `dry_run: true`, which validates the input and returns the exact request that *would* be sent
+without changing anything. Set `DRY_RUN=true` to force this for the whole server.
 
-<details open>
-<summary><b>🎯 Ad Set Management</b></summary>
-
-| Tool | Description |
-|------|-------------|
-| `create_adset` | Create ad set with geo + age targeting |
-| `update_adset_status` | Pause or activate an ad set |
-| `update_adset_budget` | Update ad set budget |
-| `update_adset_schedule` | Change start/end dates |
-
-</details>
-
-<details open>
-<summary><b>🖼️ Ad Management</b></summary>
-
-| Tool | Description |
-|------|-------------|
-| `update_ad_status` | Pause or activate a specific ad |
-| `duplicate_ad` | Copy an ad to any campaign or ad set |
-
-</details>
+**Budgets and bids are in the currency's minor unit:** `50000` = ₹500.00 or $500.00.
 
 ---
 
-## ⚡ Quick Deploy (5 minutes)
+## ⚡ Deploy (about 10 minutes)
 
-### 1️⃣ &nbsp; Get Your Meta Access Token
+### 1. Get a Meta access token
 
-1. Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps → Create App**
-2. Choose **Other → Business** → name your app → **Create App**
-3. Open [Graph API Explorer](https://developers.facebook.com/tools/explorer)
-4. Select your app → **Generate Access Token**
-5. Add these permissions:
+1. [developers.facebook.com](https://developers.facebook.com) → **My Apps → Create App** → type **Business**.
+2. Best option: in [Business Settings → System users](https://business.facebook.com/settings/system-users), create a
+   system user, assign it **only** the ad accounts and Pages it needs, then **Generate token** for your app with:
 
-   | Permission | Purpose |
+   | Permission | Needed for |
    |---|---|
-   | `ads_read` | Read campaigns, ad sets, ads, insights |
-   | `ads_management` | Create, update, pause, delete |
-   | `business_management` | Access business ad accounts |
+   | `ads_read` | All read tools |
+   | `ads_management` | Write tools |
+   | `business_management` | Accounts owned by a Business Manager |
+   | `pages_show_list`, `pages_read_engagement` | May be needed for `get_pages` and creatives, depending on how the Page is assigned |
 
-6. Click **Generate Token** → copy it
+3. Copy the token, and the **App secret** (App settings → Basic). Set `META_APP_SECRET` and then turn on
+   **Require App Secret** in the app's Advanced settings: a leaked token alone then can't be used outside your server.
 
-> 💡 **For a non-expiring token:** Go to [business.facebook.com](https://business.facebook.com) → Settings → System Users → Generate Token
+> Give the system user the smallest set of ad accounts possible. The token, not this server, is the real limit on what can be touched.
 
----
+### 2. Create an API key for the server
 
-### 2️⃣ &nbsp; Deploy to Vercel
+```bash
+openssl rand -hex 32
+```
 
-**Option A — One click:**
+### 3. Deploy to Vercel
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-Ads-MCP)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/beingsj/Meta-Ads-MCP&env=META_ACCESS_TOKEN,MCP_API_KEYS&envDescription=Meta%20token%20and%20a%20secret%20key%20that%20protects%20your%20MCP%20endpoint)
 
-**Option B — CLI:**
+Or with the CLI:
 
 ```bash
 git clone https://github.com/beingsj/Meta-Ads-MCP.git
-cd Meta-MCP
+cd Meta-Ads-MCP
 npm install
-npm i -g vercel
-vercel
+npx vercel
 ```
 
----
+Then in **Vercel → Settings → Environment Variables** set at least `META_ACCESS_TOKEN`, `MCP_API_KEYS` and
+`META_APP_SECRET`, and `ENABLE_WRITES=true` only if you want write tools. Redeploy after changing variables.
 
-### 3️⃣ &nbsp; Add Environment Variables
-
-In your Vercel project → **Settings → Environment Variables:**
-
-| Variable | Value |
-|---|---|
-| `META_ACCESS_TOKEN` | Your Meta access token |
-| `META_API_VERSION` | `v24.0` |
-
-Then → **Deployments → Redeploy**
-
----
-
-### 4️⃣ &nbsp; Verify It's Live
+### 4. Check it
 
 ```bash
 curl https://your-project.vercel.app/health
-```
-
-Expected response:
-```json
-{ "ok": true, "name": "meta-ads-mcp-server", "version": "2.0.0" }
+# {"ok":true,"name":"meta-ads-mcp-server","version":"3.0.0","writes_enabled":false,"dry_run":false}
 ```
 
 ---
 
-## 🤖 Connect to Your AI
+## 🤖 Connect your AI
 
-### ChatGPT
+The server accepts the key two ways:
 
-1. Go to [chatgpt.com](https://chatgpt.com) → **Settings → Connectors**
-2. Click **Add connector**
-3. Enter:
-   ```
-   Name: Meta Ads MCP
-   URL:  https://your-project.vercel.app/mcp
-   Auth: None
-   ```
-4. Open a new chat → click **+** → enable **Meta Ads MCP**
+| Method | URL | Use when |
+|---|---|---|
+| Header | `https://your-project.vercel.app/mcp` + `Authorization: Bearer <key>` | Your client lets you set headers (Claude Code, Claude Desktop config, Cursor, custom agents). Preferred. |
+| Path | `https://your-project.vercel.app/mcp/<key>` | Your client only takes a URL (claude.ai and ChatGPT connector screens). The URL itself is the secret: don't paste it in shared docs or screenshots. |
 
-### Claude (claude.ai)
+**Claude Code**
 
-1. Go to [claude.ai](https://claude.ai) → **Settings → Integrations**
-2. Click **Add Integration**
-3. Paste your URL: `https://your-project.vercel.app/mcp`
-4. All 15 tools activate instantly
+```bash
+claude mcp add --transport http meta-ads https://your-project.vercel.app/mcp --header "Authorization: Bearer YOUR_KEY"
+```
 
----
+**claude.ai / ChatGPT:** add a custom connector with URL `https://your-project.vercel.app/mcp/YOUR_KEY` and no OAuth.
 
-## 💬 Example Prompts
+### Restricting accounts per key (agencies)
 
+Give each person or client their own key, limited to specific ad accounts:
+
+```env
+MCP_API_KEYS=key_for_me:*,key_for_client_a:act_111|act_222,key_for_intern:act_333
 ```
-List all my Meta ad accounts
-```
-```
-Show performance for the last 30 days across all campaigns in account 123456789
-```
-```
-Pause campaign 987654321
-```
-```
-Set the daily budget of ad set 456789 to ₹1000
-```
-```
-Create an awareness campaign called "Diwali Sale" with ₹500/day in account 123456
-```
-```
-Duplicate ad 789123 into campaign 456789
-```
+
+A restricted key can only see those accounts and can only read or change campaigns, ad sets and ads inside them.
+For a read-only intern, run a second deployment with `ENABLE_WRITES=false`.
 
 ---
 
-## 🖥️ Run Locally
+## ⚙️ Environment variables
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `META_ACCESS_TOKEN` | ✅ | — | Meta Marketing API token |
+| `MCP_API_KEYS` | ✅ | — | Comma-separated keys, optionally `key:act_1\|act_2`. Server refuses requests without it |
+| `META_APP_SECRET` | Recommended | — | Enables `appsecret_proof` |
+| `ENABLE_WRITES` | | `false` | Expose write tools |
+| `DRY_RUN` | | `false` | Write tools only preview requests |
+| `ALLOWED_AD_ACCOUNT_IDS` | | all | Default account allowlist for keys without their own list |
+| `META_API_VERSION` | | `v24.0` | Graph API version |
+| `CORS_ORIGINS` | | none | Browser origins allowed to call `/mcp` |
+| `META_TIMEOUT_MS` | | `30000` | Per-request timeout |
+| `META_MAX_RETRIES` | | `3` | Retries on rate limits / transient errors |
+| `MAX_IMAGE_BYTES` | | `8388608` | Max image upload size. Vercel caps request bodies at ~4.5 MB, so prefer `image_url` there |
+| `ALLOW_NO_AUTH` | | `false` | Local development only: serve `/mcp` without a key |
+| `PORT` | | `3000` | Local port |
+
+---
+
+## 🔒 How it protects you
+
+- **No key, no access.** `/mcp` returns 503 until `MCP_API_KEYS` is set and 401 for a wrong key (constant-time comparison).
+- **Read-only by default.** Write tools are not even listed unless `ENABLE_WRITES=true`.
+- **Safe defaults.** New campaigns, ad sets, ads and copies start PAUSED. `delete_campaign` archives unless told to delete, and needs `confirm: true`.
+- **Preview first.** `dry_run` on any write.
+- **Token never in URLs.** Sent as an `Authorization` header with `appsecret_proof`, so it doesn't land in proxy or CDN logs.
+- **Input validation.** IDs must be numeric; budgets, bids, dates and bid-strategy combinations are checked before calling Meta.
+- **Account allowlists** per key.
+- **No browser access** (CORS closed) unless you opt in.
+- **Image downloads** only from public https hosts; private and cloud-metadata addresses are blocked.
+- **Retries** only where safe: reads on transient errors, writes only on Meta throttling errors (where nothing was applied).
+- **Errors are real errors** (`isError: true`) with Meta's code, subcode, user message and `fbtrace_id`, so the AI can't mistake a failed change for success.
+
+What this server can't protect against: a leaked key or `/mcp/<key>` URL, or a token with access to more accounts than
+needed. Rotate the key (change `MCP_API_KEYS`, redeploy) and the Meta token if either may have leaked.
+
+---
+
+## 🖥️ Run locally
 
 ```bash
 git clone https://github.com/beingsj/Meta-Ads-MCP.git
-cd Meta-MCP
+cd Meta-Ads-MCP
 npm install
-cp .env.example .env
-```
-
-Edit `.env`:
-```env
-META_ACCESS_TOKEN=your_token_here
-META_API_VERSION=v24.0
-```
-
-Start the server:
-```bash
+cp .env.example .env   # fill in META_ACCESS_TOKEN and MCP_API_KEYS
 npm run dev
 ```
 
-Test it:
 ```bash
-# Health check
-curl http://localhost:3000/health
-
-# List all available tools
 curl -X POST http://localhost:3000/mcp \
+  -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
----
+Tests (no Meta account needed; the Graph API is mocked):
 
-## 🗂️ Project Structure
-
-```
-Meta-MCP/
-├── src/
-│   └── server.js        # MCP server — all tools defined here
-├── .env.example         # Environment variable template
-├── vercel.json          # Vercel deployment config
-├── package.json
-└── README.md
+```bash
+npm test
 ```
 
 ---
 
-## ⚙️ Environment Variables
+## 🗂️ Project structure
 
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `META_ACCESS_TOKEN` | ✅ Yes | — | Meta Graph API access token |
-| `META_API_VERSION` | No | `v24.0` | Meta API version |
-| `PORT` | No | `3000` | Port for local development |
-
----
-
-## 🔒 Security
-
-- ✅ Token stored as Vercel environment variable — never in code
-- ✅ New campaigns and ad sets default to **PAUSED** — no accidental spend
-- ✅ Budgets use integer cents — `50000` = ₹500.00 or $500.00
-- ✅ No credentials ever returned in API responses
-- ✅ CORS enabled for AI client compatibility
-
----
-
-## 🧰 Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Runtime | Node.js 20+ |
-| Server | Express.js |
-| Protocol | MCP (`@modelcontextprotocol/sdk`) |
-| Validation | Zod |
-| Hosting | Vercel (serverless) |
-| API | Meta Graph API v24.0 |
+```
+src/
+├── server.js        # entry point (local + Vercel)
+├── app.js           # Express app, /health and /mcp routes
+├── auth.js          # API key check
+├── config.js        # environment variables
+├── meta-client.js   # Graph API client: auth header, appsecret_proof, timeouts, retries
+├── mcp.js           # builds the MCP server per request
+└── tools/
+    ├── common.js    # schemas, results, allowlist guard, dry-run wrapper
+    ├── read.js      # read tools
+    └── write.js     # write tools
+test/                # node:test suites
+```
 
 ---
 
 ## 📄 License
 
-MIT — free to use, fork, and deploy.
-
----
-
-<div align="center">
-
-Built for marketers who want to manage Meta Ads with AI.
-
-⭐ Star this repo if it helped you!
-
-</div>
+MIT
